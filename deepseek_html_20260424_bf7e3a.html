@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>KhetMitra - Farmer Worker Marketplace</title>
+    <!-- Tailwind + Font Awesome + Google Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        .whatsapp-bg {
+            background-color: #ece5dd;
+        }
+        .message-left {
+            background-color: white;
+            border-radius: 1rem;
+            border-top-left-radius: 0.25rem;
+        }
+        .message-right {
+            background-color: #dcf8c5;
+            border-radius: 1rem;
+            border-top-right-radius: 0.25rem;
+        }
+        .rating-star {
+            color: #fbbf24;
+        }
+        .big-button {
+            padding: 1rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+<div id="root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/babel-standalone@6.26.0/babel.min.js"></script>
+
+<script type="text/babel">
+    // ---------- MOCK DATA ----------
+    // Workers database (with Aadhaar/ID verification flag, skills, etc)
+    const initialWorkers = [
+        {
+            id: "w1",
+            name: "Ramesh Kumar",
+            location: "Sangrur, Punjab",
+            skills: ["Harvesting", "Tractor driving"],
+            aadhaarVerified: true,
+            workHistory: [
+                { farmName: "Green Fields Farm", crop: "Wheat", duration: "15 days", year: 2024 },
+                { farmName: "Singh Agro", crop: "Rice", duration: "20 days", year: 2023 }
+            ],
+            ratings: [5,4,5,5,3],
+            completedJobs: 42,
+            noShowPercentage: 2.4,
+            advancePenalty: false,   // if true, negative mark for taking advance and no-show
+            phone: "+91 98765 43210"
+        },
+        {
+            id: "w2",
+            name: "Savitri Devi",
+            location: "Nashik, Maharashtra",
+            skills: ["Spraying", "Harvesting"],
+            aadhaarVerified: true,
+            workHistory: [
+                { farmName: "Vineyard Estate", crop: "Grapes", duration: "10 days", year: 2024 }
+            ],
+            ratings: [5,5,4,4],
+            completedJobs: 28,
+            noShowPercentage: 0.0,
+            advancePenalty: false,
+            phone: "+91 99887 66554"
+        },
+        {
+            id: "w3",
+            name: "Jagdish Sinh",
+            location: "Rajkot, Gujarat",
+            skills: ["Tractor driving", "Spraying"],
+            aadhaarVerified: true,
+            workHistory: [
+                { farmName: "Patel Farms", crop: "Cotton", duration: "30 days", year: 2024 }
+            ],
+            ratings: [4,4,3,5,2],
+            completedJobs: 35,
+            noShowPercentage: 8.5,
+            advancePenalty: true,   // negative mark (took advance & didn't show)
+            phone: "+91 91234 56789"
+        },
+        {
+            id: "w4",
+            name: "Anita Kumari",
+            location: "Varanasi, UP",
+            skills: ["Harvesting"],
+            aadhaarVerified: false,   // not verified
+            workHistory: [],
+            ratings: [3,4],
+            completedJobs: 6,
+            noShowPercentage: 12.0,
+            advancePenalty: false,
+            phone: "+91 77654 12345"
+        }
+    ];
+
+    // Farmers & jobs
+    let jobsList = [
+        { id: "j1", crop: "Wheat Harvesting", location: "Sangrur, Punjab", duration: "5 days", postedBy: "Gurpreet Singh", postedOn: "2 days ago", status: "open", workerId: null },
+        { id: "j2", crop: "Pesticide Spraying", location: "Nashik, Maharashtra", duration: "3 days", postedBy: "Rajesh Patil", postedOn: "1 day ago", status: "open", workerId: null },
+        { id: "j3", crop: "Tractor Plowing", location: "Rajkot, Gujarat", duration: "4 days", postedBy: "Bhavesh Makwana", postedOn: "5 days ago", status: "open", workerId: null }
+    ];
+
+    // Ratings by farmers for workers (stored)
+    let workerRatingsStore = {
+        w1: [5,4,5,5,3],
+        w2: [5,5,4,4],
+        w3: [4,4,3,5,2],
+        w4: [3,4]
+    };
+
+    // Ratings by workers for farmers (payment honesty, behavior)
+    let farmerRatingsStore = {}; // { jobId: { farmerName, workerComment, rating, timestamp } }
+
+    // Helper: update worker aggregates
+    function computeWorkerStats(workerId) {
+        let ratings = workerRatingsStore[workerId] || [];
+        let avgRating = ratings.length ? (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1) : "N/A";
+        return { avgRating, totalRatings: ratings.length };
+    }
+
+    // ---------- REACT COMPONENTS ----------
+    const { useState, useEffect } = React;
+
+    // Voice / Language alert (mock voice support)
+    const voiceSupportMessage = (text) => {
+        if ('speechSynthesis' in window) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'hi-IN';
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+        } else {
+            alert("🔊 Voice support: " + text);
+        }
+    };
+
+    // Main App Component
+    const App = () => {
+        const [activeTab, setActiveTab] = useState("jobs"); // jobs, workers, postJob
+        const [workers, setWorkers] = useState(initialWorkers.map(w => ({ ...w, ratings: workerRatingsStore[w.id] || [] })));
+        const [jobs, setJobs] = useState(jobsList);
+        const [showRatingModal, setShowRatingModal] = useState(null); // { type, targetId, targetName, jobId? }
+        const [ratingValue, setRatingValue] = useState(5);
+        const [feedbackComment, setFeedbackComment] = useState("");
+        const [toastMsg, setToastMsg] = useState(null);
+        const [language, setLanguage] = useState("english"); // just for UI concept
+
+        // sync workers ratings from store
+        useEffect(() => {
+            const updated = workers.map(w => {
+                const freshRatings = workerRatingsStore[w.id] || [];
+                const avg = freshRatings.length ? (freshRatings.reduce((a,b)=>a+b,0)/freshRatings.length).toFixed(1) : "N/A";
+                return { ...w, ratings: freshRatings, computedRating: avg };
+            });
+            setWorkers(updated);
+        }, [workerRatingsStore]);
+
+        // add toast
+        const showToast = (msg, isError = false) => {
+            setToastMsg({ text: msg, error: isError });
+            setTimeout(() => setToastMsg(null), 3000);
+        };
+
+        // Farmer rates worker (attendance, quality)
+        const handleRateWorker = (workerId, workerName, jobId) => {
+            setShowRatingModal({ type: "worker", targetId: workerId, targetName: workerName, jobId });
+            setRatingValue(5);
+            setFeedbackComment("");
+        };
+
+        // Worker rates farmer (payment honesty, behavior)
+        const handleRateFarmer = (job) => {
+            setShowRatingModal({ type: "farmer", targetId: job.id, targetName: job.postedBy, jobId: job.id });
+            setRatingValue(5);
+            setFeedbackComment("");
+        };
+
+        const submitRating = () => {
+            if (showRatingModal.type === "worker") {
+                const { targetId, jobId } = showRatingModal;
+                if (!workerRatingsStore[targetId]) workerRatingsStore[targetId] = [];
+                workerRatingsStore[targetId].push(ratingValue);
+                // update job status to completed?
+                const updatedJobs = jobs.map(j => j.id === jobId ? { ...j, status: "completed" } : j);
+                setJobs(updatedJobs);
+                showToast(`⭐ Rated worker ${showRatingModal.targetName} ${ratingValue}/5`, false);
+                voiceSupportMessage(`You rated ${showRatingModal.targetName} ${ratingValue} out of 5`);
+            } else if (showRatingModal.type === "farmer") {
+                const { targetId, targetName } = showRatingModal;
+                if (!farmerRatingsStore[targetId]) farmerRatingsStore[targetId] = [];
+                farmerRatingsStore[targetId].push({
+                    rating: ratingValue,
+                    comment: feedbackComment,
+                    timestamp: new Date().toISOString(),
+                    rater: "Worker"
+                });
+                showToast(`👍 Rated farmer ${targetName} ${ratingValue}/5 for payment & behavior`, false);
+                voiceSupportMessage(`You rated farmer ${targetName} ${ratingValue} out of 5 stars`);
+            }
+            setShowRatingModal(null);
+        };
+
+        // Farmer posts new job
+        const postNewJob = (crop, location, duration) => {
+            const newJob = {
+                id: "j" + Date.now(),
+                crop: crop,
+                location: location,
+                duration: duration + " days",
+                postedBy: "Farmer User",
+                postedOn: "Just now",
+                status: "open",
+                workerId: null
+            };
+            setJobs([newJob, ...jobs]);
+            showToast("✅ Job posted successfully! Workers can see it.", false);
+            voiceSupportMessage("New job posted successfully");
+            setActiveTab("jobs");
+        };
+
+        // Farmer assigns worker to job (or contact)
+        const assignWorker = (jobId, workerId) => {
+            const job = jobs.find(j => j.id === jobId);
+            if (!job) return;
+            // update job assignment
+            const updated = jobs.map(j => j.id === jobId ? { ...j, workerId: workerId, status: "assigned" } : j);
+            setJobs(updated);
+            showToast(`Worker assigned to ${job.crop}. Contact them via call.`, false);
+        };
+
+        // Advance taken & no-show simulation (negative marking)
+        const reportNoShow = (workerId, jobId) => {
+            const worker = workers.find(w => w.id === workerId);
+            if (!worker) return;
+            // negative mark: increase no-show percentage, set advancePenalty true, lower visibility
+            const updatedWorkers = workers.map(w => {
+                if (w.id === workerId) {
+                    let newNoShow = w.noShowPercentage + 15;
+                    return { ...w, noShowPercentage: Math.min(newNoShow, 100), advancePenalty: true };
+                }
+                return w;
+            });
+            setWorkers(updatedWorkers);
+            // also remove job assignment or mark as open again
+            const updatedJobs = jobs.map(j => j.id === jobId ? { ...j, status: "open", workerId: null } : j);
+            setJobs(updatedJobs);
+            showToast(`⚠️ Negative mark on ${worker.name} for taking advance & no-show. Visibility reduced.`, true);
+            voiceSupportMessage(`Negative remark recorded for ${worker.name}`);
+        };
+
+        const getWorkerVisibilityClass = (worker) => {
+            if (worker.advancePenalty || worker.noShowPercentage > 10) return "opacity-70 grayscale-[0.2] bg-red-50";
+            return "";
+        };
+
+        // Render Job Card
+        const JobCard = ({ job }) => {
+            const [showWorkersList, setShowWorkersList] = useState(false);
+            const workerAssigned = job.workerId ? workers.find(w => w.id === job.workerId) : null;
+
+            return (
+                <div className="bg-white rounded-2xl shadow-md mb-4 p-4 border border-gray-200">
+                    <div className="flex justify-between items-start">
+                        <div>
+                            <h3 className="font-bold text-lg text-green-800">🌾 {job.crop}</h3>
+                            <p className="text-gray-600 text-sm"><i className="fas fa-map-marker-alt"></i> {job.location}</p>
+                            <p className="text-gray-600 text-sm"><i className="far fa-calendar-alt"></i> {job.duration} · Posted {job.postedOn}</p>
+                            <p className="text-xs text-gray-500">👨‍🌾 By {job.postedBy}</p>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-xs font-bold ${job.status === 'open' ? 'bg-green-100 text-green-700' : job.status === 'assigned' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100'}`}>
+                            {job.status === 'open' ? 'Open' : job.status === 'assigned' ? 'Assigned' : 'Completed'}
+                        </span>
+                    </div>
+                    {job.status === 'open' && (
+                        <div className="mt-3 flex gap-3 flex-wrap">
+                            <button onClick={() => setShowWorkersList(!showWorkersList)} className="bg-green-600 hover:bg-green-700 text-white big-button rounded-xl flex-1 text-center"><i className="fas fa-user-plus"></i> Assign Worker</button>
+                            <button onClick={() => { voiceSupportMessage(`Calling farmer for job ${job.crop}`); alert(`📞 Call farmer ${job.postedBy} (dummy call)`); }} className="bg-blue-500 hover:bg-blue-600 text-white big-button rounded-xl flex-1 text-center"><i className="fas fa-phone-alt"></i> Call Farmer</button>
+                        </div>
+                    )}
+                    {job.status === 'assigned' && workerAssigned && (
+                        <div className="mt-3 p-3 bg-green-50 rounded-xl">
+                            <p className="font-semibold">👤 Assigned: {workerAssigned.name}</p>
+                            <div className="flex gap-3 mt-2">
+                                <button onClick={() => { voiceSupportMessage(`Calling ${workerAssigned.name}`); alert(`📞 Calling ${workerAssigned.name} at ${workerAssigned.phone} (dummy call)`); }} className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm flex-1"><i className="fas fa-phone"></i> Call Worker</button>
+                                <button onClick={() => handleRateWorker(workerAssigned.id, workerAssigned.name, job.id)} className="bg-yellow-500 text-white px-4 py-2 rounded-xl text-sm flex-1"><i className="fas fa-star"></i> Rate Worker</button>
+                                <button onClick={() => reportNoShow(workerAssigned.id, job.id)} className="bg-red-600 text-white px-4 py-2 rounded-xl text-sm flex-1"><i className="fas fa-ban"></i> No-Show/Advance</button>
+                            </div>
+                        </div>
+                    )}
+                    {job.status === 'open' && showWorkersList && (
+                        <div className="mt-3 max-h-60 overflow-y-auto border-t pt-3">
+                            <p className="font-semibold mb-2">👷 Available Workers</p>
+                            {workers.map(worker => (
+                                <div key={worker.id} className="flex justify-between items-center bg-gray-50 p-2 rounded-lg mb-2">
+                                    <div>
+                                        <p className="font-medium">{worker.name} {worker.aadhaarVerified && <i className="fas fa-check-circle text-blue-500" title="Aadhaar Verified"></i>}</p>
+                                        <div className="flex text-xs gap-2"><span>⭐ {computeWorkerStats(worker.id).avgRating}</span> <span>✅ {worker.completedJobs} jobs</span> <span>🚫 {worker.noShowPercentage}% no-show</span></div>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <button onClick={() => { voiceSupportMessage(`Call ${worker.name}`); alert(`📞 Call ${worker.name} at ${worker.phone}`); }} className="bg-blue-500 text-white px-3 py-1 rounded-lg text-sm"><i className="fas fa-phone"></i></button>
+                                        <button onClick={() => assignWorker(job.id, worker.id)} className="bg-green-700 text-white px-3 py-1 rounded-lg text-sm">Assign</button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {job.status === 'assigned' && (
+                        <div className="mt-3 text-right text-sm text-gray-400">
+                            <button onClick={() => handleRateFarmer(job)} className="text-blue-600 underline">⭐ Rate Farmer (payment/behavior)</button>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // Worker Card with detailed info
+        const WorkerCard = ({ worker }) => {
+            const stats = computeWorkerStats(worker.id);
+            return (
+                <div className={`bg-white rounded-2xl shadow p-4 mb-3 border-l-8 ${worker.aadhaarVerified ? 'border-green-500' : 'border-red-400'} ${getWorkerVisibilityClass(worker)}`}>
+                    <div className="flex justify-between items-center">
+                        <div>
+                            <h3 className="font-bold text-lg">{worker.name} {worker.aadhaarVerified ? <i className="fas fa-id-card text-green-600"></i> : <i className="fas fa-id-card text-red-400"></i>}</h3>
+                            <p className="text-sm text-gray-600"><i className="fas fa-map-pin"></i> {worker.location}</p>
+                            <div className="flex flex-wrap gap-2 my-1">
+                                {worker.skills.map(skill => <span key={skill} className="bg-gray-200 text-xs px-2 py-1 rounded-full">{skill}</span>)}
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <div className="text-xl font-bold text-yellow-500">⭐ {stats.avgRating}</div>
+                            <div className="text-xs text-gray-500">({stats.totalRatings} reviews)</div>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 my-2 text-center text-sm bg-gray-100 p-2 rounded-xl">
+                        <div><span className="font-bold">{worker.completedJobs}</span><br/>Jobs Done</div>
+                        <div><span className="font-bold">{worker.noShowPercentage}%</span><br/>No-show</div>
+                        <div><span className="font-bold">{worker.advancePenalty ? "⚠️ Penalty" : "✅ Reliable"}</span><br/>Advance record</div>
+                    </div>
+                    <div className="text-xs text-gray-500">📋 Work History: {worker.workHistory.map(w => `${w.crop} (${w.duration})`).join(', ') || "N/A"}</div>
+                    <div className="flex gap-2 mt-3">
+                        <button onClick={() => { voiceSupportMessage(`Calling ${worker.name}`); alert(`📞 Call ${worker.name} at ${worker.phone}`); }} className="bg-green-600 text-white py-2 px-4 rounded-xl text-sm flex-1"><i className="fas fa-phone-alt"></i> Call Worker</button>
+                        {/* farmers can also directly rate worker from here but typical flow is after job completion, let's also add rating button for demo */}
+                        <button onClick={() => handleRateWorker(worker.id, worker.name, "demo")} className="bg-yellow-500 text-white py-2 px-4 rounded-xl text-sm flex-1"><i className="fas fa-star"></i> Rate</button>
+                    </div>
+                </div>
+            );
+        };
+
+        // Post Job Form
+        const PostJobForm = () => {
+            const [crop, setCrop] = useState("");
+            const [location, setLocation] = useState("");
+            const [duration, setDuration] = useState("");
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (!crop || !location || !duration) { showToast("Please fill all fields", true); return; }
+                postNewJob(crop, location, duration);
+                setCrop(""); setLocation(""); setDuration("");
+            };
+            return (
+                <div className="bg-white rounded-2xl p-5 shadow-md">
+                    <h2 className="text-2xl font-bold mb-4 text-center">📢 Post a New Job</h2>
+                    <form onSubmit={handleSubmit}>
+                        <input type="text" placeholder="Crop type / work (e.g., Rice Harvesting)" value={crop} onChange={e=>setCrop(e.target.value)} className="w-full p-3 border rounded-xl mb-3 text-lg"/>
+                        <input type="text" placeholder="Village / District, State" value={location} onChange={e=>setLocation(e.target.value)} className="w-full p-3 border rounded-xl mb-3 text-lg"/>
+                        <input type="text" placeholder="Duration (e.g., 5 days)" value={duration} onChange={e=>setDuration(e.target.value)} className="w-full p-3 border rounded-xl mb-4 text-lg"/>
+                        <button type="submit" className="bg-green-700 text-white w-full big-button rounded-xl"><i className="fas fa-plus-circle"></i> Publish Job</button>
+                    </form>
+                    <div className="mt-4 text-center text-sm text-gray-500">🔄 Farmers & Workers: rate each other for trust & transparency</div>
+                </div>
+            );
+        };
+
+        return (
+            <div className="max-w-lg mx-auto bg-gray-50 min-h-screen shadow-xl relative">
+                {/* Header with voice support & minimal whatsapp-like */}
+                <div className="bg-[#075E54] text-white p-4 flex justify-between items-center sticky top-0 z-10">
+                    <div>
+                        <h1 className="text-xl font-bold"><i className="fab fa-whatsapp"></i> KhetMitra</h1>
+                        <p className="text-xs opacity-80">Farmer-Worker Connect • Aadhaar Verified</p>
+                    </div>
+                    <button onClick={() => voiceSupportMessage("Welcome to KhetMitra. You can post jobs, find workers, and rate each other.")} className="bg-green-700 p-2 rounded-full"><i className="fas fa-microphone-alt"></i> 🎙️</button>
+                </div>
+
+                {/* Big buttons tab bar */}
+                <div className="flex bg-white border-b">
+                    <button onClick={() => setActiveTab("jobs")} className={`flex-1 py-4 text-center font-bold text-lg ${activeTab === "jobs" ? "text-green-700 border-b-4 border-green-600" : "text-gray-500"}`}><i className="fas fa-briefcase"></i> Jobs</button>
+                    <button onClick={() => setActiveTab("workers")} className={`flex-1 py-4 text-center font-bold text-lg ${activeTab === "workers" ? "text-green-700 border-b-4 border-green-600" : "text-gray-500"}`}><i className="fas fa-users"></i> Workers</button>
+                    <button onClick={() => setActiveTab("postJob")} className={`flex-1 py-4 text-center font-bold text-lg ${activeTab === "postJob" ? "text-green-700 border-b-4 border-green-600" : "text-gray-500"}`}><i className="fas fa-plus-circle"></i> Post Job</button>
+                </div>
+
+                {/* Content area */}
+                <div className="p-4 pb-20">
+                    {activeTab === "jobs" && (
+                        <div>
+                            <div className="flex justify-between items-center mb-3"><span className="font-semibold text-gray-700"><i className="fas fa-tasks"></i> Recent Jobs</span><span className="text-xs text-green-700">⭐ Rate workers after job</span></div>
+                            {jobs.length === 0 ? <p className="text-center text-gray-500">No jobs posted. Click Post Job</p> : jobs.map(job => <JobCard key={job.id} job={job} />)}
+                        </div>
+                    )}
+                    {activeTab === "workers" && (
+                        <div>
+                            <div className="bg-blue-50 p-2 rounded-xl text-sm mb-3 flex items-center gap-2"><i className="fas fa-id-card"></i> <span>🟢 Verified Aadhaar = Higher Trust</span></div>
+                            {workers.map(worker => <WorkerCard key={worker.id} worker={worker} />)}
+                            <div className="mt-4 text-center text-xs text-gray-400">Negative marks & high no-show reduce visibility</div>
+                        </div>
+                    )}
+                    {activeTab === "postJob" && <PostJobForm />}
+                </div>
+
+                {/* Bottom voice note hint */}
+                <div className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-gray-100 border-t p-2 flex justify-between items-center text-xs text-gray-500">
+                    <span><i className="fas fa-language"></i> Voice support: हिंदी, ਪੰਜਾਬੀ, English</span>
+                    <button onClick={() => voiceSupportMessage("Call any worker directly using call button")}><i className="fas fa-phone-volume"></i> Tap & Speak</button>
+                </div>
+
+                {/* Rating Modal */}
+                {showRatingModal && (
+                    <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4">
+                        <div className="bg-white rounded-2xl w-full max-w-sm p-6">
+                            <h3 className="text-xl font-bold text-center">⭐ Rate {showRatingModal.targetName}</h3>
+                            <p className="text-center text-gray-500">{showRatingModal.type === "worker" ? "Rate attendance & work quality" : "Rate payment honesty & behavior"}</p>
+                            <div className="flex justify-center my-4 gap-2 text-3xl">
+                                {[1,2,3,4,5].map(star => (
+                                    <button key={star} onClick={() => setRatingValue(star)} className={`focus:outline-none ${ratingValue >= star ? 'text-yellow-400' : 'text-gray-300'}`}>★</button>
+                                ))}
+                            </div>
+                            <textarea placeholder="Optional feedback..." value={feedbackComment} onChange={e=>setFeedbackComment(e.target.value)} className="w-full p-2 border rounded-xl mb-4" rows="2"></textarea>
+                            <div className="flex gap-3">
+                                <button onClick={submitRating} className="bg-green-600 text-white flex-1 py-3 rounded-xl font-bold">Submit Rating</button>
+                                <button onClick={() => setShowRatingModal(null)} className="bg-gray-300 flex-1 py-3 rounded-xl">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                {toastMsg && (
+                    <div className={`fixed bottom-20 left-4 right-4 max-w-sm mx-auto text-center p-3 rounded-xl text-white font-bold shadow-lg ${toastMsg.error ? 'bg-red-600' : 'bg-green-600'} transition-all z-50`}>
+                        {toastMsg.text}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
